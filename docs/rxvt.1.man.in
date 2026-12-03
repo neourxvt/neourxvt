@@ -1001,6 +1001,15 @@ new lines; option \fB+sw\fR.
 are those which are intercepted by rxvt-unicode for special handling and
 are not passed onto the shell; option \fB\-sk\fR. \fBFalse\fR: do not scroll to
 bottom when a non-special key is pressed; option \fB+sk\fR.
+.IP "\fBscrollTtyTyping:\fR \fIboolean\fR" 4
+.IX Item "scrollTtyTyping: boolean"
+\&\fBTrue\fR: (the default) typing text also scrolls to bottom when
+\&\fBscrollTtyKeypress\fR is enabled. \fBFalse\fR: keys that enter text (printable
+characters including space, tab, backspace and their control or meta
+combinations) leave the scrollback view in place, so it can be read while
+typing. Other keys such as the cursor keys, \fBPage Up\fR/\fBPage Down\fR,
+\&\fBHome\fR/\fBEnd\fR, \fBInsert\fR/\fBDelete\fR, the function keys, \fBEscape\fR and
+\&\fBReturn\fR still scroll to bottom when \fBscrollTtyKeypress\fR is enabled.
 .IP "\fBsaveLines:\fR \fInumber\fR" 4
 .IX Item "saveLines: number"
 Save \fInumber\fR lines in the scrollback buffer [default 1000]; option \fB\-sl\fR.

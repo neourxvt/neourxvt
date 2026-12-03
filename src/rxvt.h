@@ -1297,6 +1297,8 @@ struct rxvt_term : zero_initialized, rxvt_vars, rxvt_screen
   // Give one visible PTY response per keypress priority over output batching.
   ev_tstamp input_deadline = 0.;
   bool input_response = false;
+  // Whether the key being written is text typing rather than navigation.
+  bool input_typing = false;
   ev_tstamp refresh_delay () const;
   bool refresh_deferred ();
   void flush ();

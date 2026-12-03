@@ -409,6 +409,35 @@ rxvt_wcsdup (const wchar_t *str, int len)
   return r;
 }
 
+// Classify keys that enter text, as opposed to navigation, submission,
+// function or escape keys, so typing can leave the scrollback in view.
+static bool
+is_typing_keysym (KeySym keysym)
+{
+  switch (keysym)
+    {
+      // Input methods deliver composed text without a keysym.
+      case NoSymbol:
+      case XK_space:
+      case XK_KP_Space:
+      case XK_Tab:
+      case XK_KP_Tab:
+      case XK_ISO_Left_Tab:
+      case XK_BackSpace:
+      case XK_KP_Equal:
+        return true;
+    }
+
+  // Keypad digits and operators (Num_Lock on).
+  if (keysym >= XK_KP_Multiply && keysym <= XK_KP_9)
+    return true;
+
+  // Latin-1, the legacy character sets below the XKB and function key
+  // ranges, and directly encoded Unicode keysyms all produce characters.
+  return (keysym >= 0x20 && keysym < 0xfe00 && !(keysym >= 0x7f && keysym < 0xa0))
+         || (keysym >= 0x01000100 && keysym <= 0x0110ffff);
+}
+
 void ecb_cold
 rxvt_term::key_press (XKeyEvent &ev)
 {
@@ -704,6 +733,8 @@ rxvt_term::key_press (XKeyEvent &ev)
 
   if (HOOK_INVOKE ((this, HOOK_KEY_PRESS, DT_XEVENT, &ev, DT_INT, keysym, DT_STR_LEN, kbuf, len, DT_END)))
     return;
+
+  input_typing = is_typing_keysym (keysym);
 
   if (keysym != NoSymbol)
     {
@@ -4306,8 +4337,13 @@ rxvt_term::tt_write_user_input (const char *data, unsigned int len)
   if (len == 1 && data[0] == '\r')
     scr_mark_prompt ();
 
-  if (option (Opt_scrollTtyKeypress))
+  // With scrollTtyTyping off, only non-text keys return to the bottom.
+  if (option (Opt_scrollTtyKeypress)
+      && (option (Opt_scrollTtyTyping) || !input_typing))
     scr_changeview (0);
+
+  // Consume the classification so other writers default to scrolling.
+  input_typing = false;
 
   // Bound the association so a key with no response cannot accelerate an
   // unrelated background update much later. Protocol replies use tt_write.

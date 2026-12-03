@@ -32,6 +32,7 @@
   def (scrollBar_thickness)
   def (scrollTtyOutput)
   def (scrollTtyKeypress)
+  def (scrollTtyTyping)
   def (scrollWithBuffer)
   def (saveLines)
   def (utmpInhibit)

@@ -13,6 +13,7 @@
  def(meta8)
  def(scrollTtyOutput)
  def(scrollTtyKeypress)
+ def(scrollTtyTyping)
  def(transparent)
  def(scrollWithBuffer)
  def(jumpScroll)

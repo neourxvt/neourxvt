@@ -984,6 +984,16 @@ Special keys are those which are intercepted by rxvt-unicode for special handlin
 are not passed onto the shell; option B<-sk>. B<False>: do not scroll to
 bottom when a non-special key is pressed; option B<+sk>.
 
+=item B<scrollTtyTyping:> I<boolean>
+
+B<True>: (the default) typing text also scrolls to bottom when
+B<scrollTtyKeypress> is enabled. B<False>: keys that enter text (printable
+characters including space, tab, backspace and their control or meta
+combinations) leave the scrollback view in place, so it can be read while
+typing. Other keys such as the cursor keys, B<Page Up>/B<Page Down>,
+B<Home>/B<End>, B<Insert>/B<Delete>, the function keys, B<Escape> and
+B<Return> still scroll to bottom when B<scrollTtyKeypress> is enabled.
+
 =item B<saveLines:> I<number>
 
 Save I<number> lines in the scrollback buffer [default 1000]; option B<-sl>.

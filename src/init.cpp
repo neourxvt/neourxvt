@@ -590,6 +590,7 @@ rxvt_term::init_vars ()
   // Keep scrollback stable on output and return to the bottom on typing.
   set_option (Opt_scrollWithBuffer);
   set_option (Opt_scrollTtyKeypress);
+  set_option (Opt_scrollTtyTyping);
   set_option (Opt_jumpScroll);
   set_option (Opt_skipScroll);
   set_option (Opt_secondaryScreen);
