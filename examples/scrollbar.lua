@@ -55,6 +55,11 @@ local function input(t, bar, ev)
       else
         api.view_start(t, api.view_start(t) + (ev.y < s.start and -s.rows or s.rows))
       end
+    elseif ev.button == 3 then
+      -- Right click anywhere on the track jumps back to the live bottom.
+      s.grab = nil
+      bar:release()
+      api.view_start(t, 0)
     end
   elseif ev.type == "motion" and s.grab then
     if s.travel > 0 then
