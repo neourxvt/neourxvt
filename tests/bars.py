@@ -482,8 +482,19 @@ def check_scrollbar(t):
     t.x11.motion(2, y + 2)
     t.x11.button(4, True); t.x11.button(4, False)
     wait_for(lambda: t.state()[3] == -3)
+    # A track click centers the handle on the pointer; near the top end the
+    # handle clamps to the oldest line instead of paging by a screen.
     t.x11.button(1, True); t.x11.button(1, False)
-    wait_for(lambda: t.state()[3] == -11)
+    wait_for(lambda: t.state()[3] == t.state()[2])
+    # A right click anywhere on the track returns to the live bottom.
+    t.x11.button(3, True); t.x11.button(3, False)
+    wait_for(lambda: t.state()[3] == 0)
+    # A track click in the middle continues as a drag while held.
+    t.x11.motion(2, y + length // 2); t.x11.button(1, True)
+    middle = wait_for(lambda: t.state()[3] if t.state()[2] < t.state()[3] < 0 else None)
+    t.x11.motion(2, y + length // 2 + 6)
+    wait_for(lambda: t.state()[3] > middle)
+    t.x11.button(1, False)
     t.command("view 0")
     t.x11.motion(2, y + length - 2); t.x11.button(1, True)
     t.x11.motion(60, y - 30)

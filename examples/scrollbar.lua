@@ -38,6 +38,14 @@ local function sync(t)
   end
 end
 
+-- Scrolls so the handle starts `grab` pixels above track position `y`,
+-- mapping the handle's travel linearly onto the scrollback.
+local function drag(t, s, y, grab)
+  local position = clamp(y - grab, 0, s.travel)
+  local row = -s.history + round(s.history * position / s.travel)
+  if row ~= api.view_start(t) then api.view_start(t, row) end
+end
+
 local function input(t, bar, ev)
   local s = t.lua_scrollbar
   if ev.type == "cancel" then s.grab = nil; return end
@@ -49,12 +57,14 @@ local function input(t, bar, ev)
   if ev.type == "button_press" then
     if ev.button == 4 or ev.button == 5 then
       api.view_start(t, api.view_start(t) + (ev.button == 4 and -WHEEL_LINES or WHEEL_LINES))
-    elseif ev.button == 1 then
-      if ev.y >= s.start and ev.y < s.start + s.handle then
-        if s.travel > 0 and bar:capture(ev) then s.grab = ev.y - s.start end
-      else
-        api.view_start(t, api.view_start(t) + (ev.y < s.start and -s.rows or s.rows))
-      end
+    elseif ev.button == 1 and s.travel > 0 then
+      -- Pressing the handle keeps the pointer's offset within it. Pressing
+      -- the track warps the handle's center to the pointer first; in both
+      -- cases the drag continues while the button is held.
+      local inside = ev.y >= s.start and ev.y < s.start + s.handle
+      local grab = inside and ev.y - s.start or floor(s.handle / 2)
+      if not inside then drag(t, s, ev.y, grab) end
+      if bar:capture(ev) then s.grab = grab end
     elseif ev.button == 3 then
       -- Right click anywhere on the track jumps back to the live bottom.
       s.grab = nil
@@ -64,9 +74,7 @@ local function input(t, bar, ev)
   elseif ev.type == "motion" and s.grab then
     if s.travel > 0 then
       s.grab = min(s.grab, s.handle - 1)
-      local position = clamp(ev.y - s.grab, 0, s.travel)
-      local row = -s.history + round(s.history * position / s.travel)
-      if row ~= api.view_start(t) then api.view_start(t, row) end
+      drag(t, s, ev.y, s.grab)
     end
   elseif ev.type == "button_release" and ev.button == 1 then
     s.grab = nil
