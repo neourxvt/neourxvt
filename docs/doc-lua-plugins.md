@@ -71,8 +71,12 @@ loaded as plugins can live in `plugins/lib/` and be loaded with `require`.
 Without an `init.lua` or any plugin file no Lua state is created. Only
 registered hooks are called, so unused hooks cost nothing.
 
-Four example plugins are installed to `share/nrxvt/lua` (see `src/lua/`):
+Example plugins are installed to `share/nrxvt/lua` (see `src/lua/`):
 
+- `cursor-dock.lua` shows the cursor's row at the bottom of the window while
+  typing in the scrollback with `scrollTtyTyping` disabled, as long as the
+  row itself is out of view, set apart by a background pattern (options
+  `pattern` and `color`)
 - `keyboard-select.lua` selects and copies text with vi-like keys (`M-Escape`),
   a port of the keyboard-select perl extension
 - `links.lua` underlines URLs, opens them with Ctrl + click and lets you
