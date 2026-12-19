@@ -187,6 +187,9 @@ class X11:
         self.x.XUngrabPointer.argtypes = [C.c_void_p, C.c_ulong]
         self.xt.XTestFakeMotionEvent.argtypes = [C.c_void_p, C.c_int, C.c_int, C.c_int, C.c_ulong]
         self.xt.XTestFakeButtonEvent.argtypes = [C.c_void_p, C.c_uint, C.c_int, C.c_ulong]
+        self.xt.XTestFakeKeyEvent.argtypes = [C.c_void_p, C.c_uint, C.c_int, C.c_ulong]
+        self.x.XKeysymToKeycode.argtypes = [C.c_void_p, C.c_ulong]
+        self.x.XKeysymToKeycode.restype = C.c_ubyte
 
     def geometry(self, window):
         root, x, y = C.c_ulong(), C.c_int(), C.c_int()
@@ -201,6 +204,10 @@ class X11:
 
     def button(self, button, down):
         self.xt.XTestFakeButtonEvent(self.d, button, down, 0)
+        self.x.XSync(self.d, False)
+
+    def key(self, keysym, down):
+        self.xt.XTestFakeKeyEvent(self.d, self.x.XKeysymToKeycode(self.d, keysym), down, 0)
         self.x.XSync(self.d, False)
 
     def grab(self):
@@ -495,6 +502,52 @@ def check_scrollbar(t):
     t.x11.motion(2, y + length // 2 + 6)
     wait_for(lambda: t.state()[3] > middle)
     t.x11.button(1, False)
+    # Holding Shift with the button glides to the pointer's position instead
+    # of jumping. More history keeps the glide long enough to observe.
+    SHIFT_L = 0xffe1
+    t.send(b"line\r\n" * 300)
+    wait_for(lambda: t.state()[2] < -300)
+    oldest = t.state()[2]
+    def still():
+        time.sleep(.05)
+        stopped = t.state()[3]
+        time.sleep(.15)
+        assert oldest < t.state()[3] == stopped < 0, (t.state(), stopped)
+    t.command("view 0")
+    t.x11.motion(2, y + 2)
+    t.x11.key(SHIFT_L, True)
+    t.idle()
+    t.x11.button(1, True)
+    # The glide must redraw by itself: no commands, input or output arrive
+    # meanwhile, yet the moving handle keeps being presented.
+    time.sleep(.3)
+    presented = sum(int(e[2]) == window for e in t.events("copy"))
+    assert presented >= 4, presented
+    assert oldest + 100 < t.state()[3] < 0, (t.state(), oldest)
+    # Releasing the button stops the glide where it is.
+    t.x11.button(1, False)
+    still()
+    # So does releasing Shift while the button is still held.
+    t.command("view 0")
+    t.x11.button(1, True)
+    wait_for(lambda: t.state()[3] < 0)
+    t.x11.key(SHIFT_L, False)
+    still()
+    t.x11.button(1, False)
+    # The wheel interrupts a glide.
+    t.x11.key(SHIFT_L, True)
+    t.command("view 0")
+    t.x11.button(1, True)
+    wait_for(lambda: t.state()[3] < 0)
+    t.x11.button(4, True); t.x11.button(4, False)
+    still()
+    t.x11.button(1, False)
+    # Held long enough, the glide arrives at the target.
+    t.command("view 0")
+    t.x11.button(1, True)
+    wait_for(lambda: t.state()[3] == oldest, timeout=8)
+    t.x11.button(1, False)
+    t.x11.key(SHIFT_L, False)
     t.command("view 0")
     t.x11.motion(2, y + length - 2); t.x11.button(1, True)
     t.x11.motion(60, y - 30)
