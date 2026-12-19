@@ -767,6 +767,28 @@ t_cells (lua_State *L)
   return 1;
 }
 
+// nrxvt.api.rends (t, row) -> { rend, ... }
+// The rendition of every cell of a row, column col at index col + 1, for
+// all nrxvt.api.ncol (t) columns, as cells past the text can have colors
+// too (e.g. from erasing with a background color). The font bits are left
+// out, they are internal and reselected wherever renditions are written.
+static int
+t_rends (lua_State *L)
+{
+  rxvt_term *term = check_term (L);
+  line_t &l = check_row (L, term, 2);
+
+  lua_createtable (L, term->ncol, 0);
+
+  for (int col = 0; col < term->ncol; col++)
+    {
+      lua_pushnumber (L, (lua_Number)(l.r[col] & ~RS_fontMask));
+      lua_rawseti (L, -2, col + 1);
+    }
+
+  return 1;
+}
+
 // nrxvt.api.rend (t, row, c0, c1, and_mask, or_mask)
 // Permanently changes the rendition of the columns [c0, c1) of a row until
 // the line changes again, use it in on_line_update.
@@ -1623,6 +1645,7 @@ static const luaL_Reg terminal_functions[] = {
   { "col",           t_col           },
   { "line_bounds",   t_line_bounds   },
   { "cells",         t_cells         },
+  { "rends",         t_rends         },
   { "rend",          t_rend          },
   { "highlight",     t_highlight     },
   { "xor_span",      t_xor_span      },
