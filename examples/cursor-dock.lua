@@ -4,11 +4,10 @@
 -- With scrollTtyTyping disabled, typing no longer jumps back to the bottom
 -- of the scrollback. This plugin shows the cursor's row in a box at the
 -- bottom of the window, set apart by a background pattern, so you can see
--- what you type while you read and scroll through the history. The row
--- keeps its colors and attributes. Typing while scrolled up enables the
--- box until the view returns to the bottom; meanwhile it is shown whenever
--- the cursor's row is out of view, and hidden while it is in view, e.g.
--- after scrolling back down to it.
+-- what you type while you read through the history. The row keeps its
+-- colors and attributes. Typing while scrolled up enables the box until the
+-- view is scrolled again; meanwhile it is shown whenever the cursor's row is
+-- out of view, and hidden while it is in view.
 --
 -- The box shows only the cursor's row, also when the input spans several
 -- rows, as the terminal cannot tell which rows a program's input consists
@@ -142,7 +141,7 @@ local function render (t, d)
 end
 
 api.on_start (function (t)
-  t.cursor_dock = {}
+  t.cursor_dock = { view = api.view_start (t) }
 end)
 
 -- Keys that scroll the view (Shift+Page Up, ...) also have a string, so
@@ -169,20 +168,46 @@ api.on_refresh_begin (function (t)
 
   local view = api.view_start (t)
   d.key = false
+  d.undo = nil
+  -- the view also changes without on_view_change, e.g. when output returns
+  -- it to the bottom with scrollTtyOutput, which ends the dock as well
+  d.view = view
+  if view == 0 then d.active = false end
   if d.pending then
     d.pending = false
     if view < 0 then d.active = true end
   end
 
-  if d.active then render (t, d) end
+  if d.active then
+    render (t, d)
+  else
+    hide (d)
+  end
 end)
 
--- returning to the bottom ends typing in the scrollback
+-- Scrolling the view ends the dock, until typing enables it again. With
+-- scrollWithBuffer, output moving lines into the scrollback also moves the
+-- view along with them, which is not scrolling: that happens right before
+-- on_scroll_back, which then undoes the change made here.
 api.on_view_change (function (t, view)
   local d = t.cursor_dock
-  if d and d.active and view == 0 then
-    d.active = false
-    hide (d)
+  if not d then return end
+
+  d.undo = { delta = view - d.view, active = d.active, pending = d.pending }
+  d.view = view
+  d.active, d.pending = false, false
+end)
+
+api.on_scroll_back (function (t, lines)
+  local d = t.cursor_dock
+  local undo = d and d.undo
+  if not undo then return end
+
+  d.undo = nil
+  -- the view followed the lines, it moves by less at the top of the
+  -- scrollback
+  if undo.delta < 0 and undo.delta >= -lines then
+    d.active, d.pending = undo.active, undo.pending
   end
 end)
 
