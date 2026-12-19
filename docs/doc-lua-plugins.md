@@ -76,8 +76,7 @@ Example plugins are installed to `share/nrxvt/lua` (see `src/lua/`):
 - `cursor-dock.lua` shows the cursor's row with its colors at the bottom of
   the window while typing in the scrollback with `scrollTtyTyping` disabled,
   until the view is scrolled again and as long as the row itself is out of
-  view, set apart by a background pattern (options `pattern` and `color`);
-  selections in it work like elsewhere, but stay in the docked row
+  view; selections in it work like elsewhere, but stay in the docked row
 - `keyboard-select.lua` selects and copies text with vi-like keys (`M-Escape`),
   a port of the keyboard-select perl extension
 - `links.lua` underlines URLs, opens them with Ctrl + click and lets you

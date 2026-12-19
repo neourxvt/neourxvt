@@ -3,8 +3,8 @@
 --
 -- With scrollTtyTyping disabled, typing no longer jumps back to the bottom
 -- of the scrollback. This plugin shows the cursor's row in a box at the
--- bottom of the window, set apart by a background pattern, so you can see
--- what you type while you read through the history. The row keeps its
+-- bottom of the window, so you can see what you type while you read
+-- through the history. The row keeps its
 -- colors and attributes. Typing while scrolled up enables the box until the
 -- view is scrolled again; meanwhile it is shown whenever the cursor's row is
 -- out of view, and hidden while it is in view.
@@ -22,26 +22,9 @@ local api = nrxvt.api
 local min = math.min
 local band, bor, bxor = bit.band, bit.bor, bit.bxor
 
--- Options, set e.g. with nrxvt.opt.plugins.cursorDock.pattern = "hatch":
---   pattern  the background pattern of the box: "gradient", "hatch" or
---            "none"
---   color    the color index the pattern is drawn in, -1 for patternColor,
---            which defaults to the background faded towards the foreground
-local cfg = api.plugin_opt { pattern = "gradient", color = -1 }
-
-local decoration = false
-if cfg.pattern ~= "none" then
-  decoration = { pattern = cfg.pattern, color = cfg.color >= 0 and cfg.color or nil }
-end
-
--- The cells keep their own renditions, with the pattern on top. Reversed
--- cells are left without it, as it would start from their foreground
--- color; that includes the selection and the fake cursor.
-local DECORATED = { api.style { decoration = decoration } }
-local UNDECORATED = { api.style { decoration = false } }
 -- the fake cursor is drawn like urxvt's own block cursor without
 -- cursorColor: reversed, in the terminal's default colors
-local CURSOR = { api.style { fg = "default", bg = "default", decoration = false } }
+local CURSOR = { api.style { fg = "default", bg = "default" } }
 -- the same bits urxvt draws selections with, so highlightColor applies
 local RS_SEL = api.RS_Sel + api.RS_RVid
 local RS_RVid = api.RS_RVid
@@ -124,11 +107,7 @@ local function render (t, d)
       if col - 1 == ccol or (cells[ccol + 1] == "" and col == ccol) then
         r = bxor (apply (r, CURSOR), RS_RVid)
       elseif col - 1 >= s0 and col - 1 < s1 then
-        r = bxor (apply (r, UNDECORATED), RS_SEL)
-      elseif band (r, RS_RVid) ~= 0 then
-        r = apply (r, UNDECORATED)
-      else
-        r = apply (r, DECORATED)
+        r = bxor (r, RS_SEL)
       end
       shown[c] = r
     end
