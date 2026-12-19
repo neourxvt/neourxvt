@@ -49,7 +49,8 @@ terminal state.
 Precedence is built-in defaults, Xresources, Lua configuration, then
 explicit command-line options (including `-xrm`). Lua defaults are copied
 to each terminal without modifying the shared X display's resource
-database. `nrxvt.opt` only accepts built-in terminal settings. Runtime
+database. Apart from `nrxvt.opt.plugins` (see [Plugin options](#plugin-options)),
+`nrxvt.opt` only accepts built-in terminal settings. Runtime
 functions, hook registration, and constants are exposed by `nrxvt.api`.
 
 Configuration and plugins are loaded once per interpreter. Startup option
@@ -83,6 +84,34 @@ Enable them by copying or linking them into the plugin directory, and change
 their settings (keys, opener, ...) at the top of the files.
 
 The scrollbar compares the decorated window's center with its monitor's center, including i3's advertised border extents. Windows to the right get a right scrollbar; left and centered windows keep a left scrollbar. Placement updates on moves, resizes, mapping, and window property changes. This detects monitor-relative position, not the window's ancestry in a nested i3 split. With multiple monitors it uses the active RandR CRTC with the largest frame overlap; without RandR it uses the whole X screen.
+
+### Plugin options
+
+Every plugin has an options namespace below `nrxvt.opt.plugins`, named after
+its file: the name without `.lua`, with dashes removed and the letter after
+each dash in upper case. `buffer-pipe.lua` becomes `bufferPipe`,
+`links.lua` stays `links`. For a plugin `my-plugin.lua`, assign options in
+`init.lua`:
+
+```lua
+nrxvt.opt.plugins.myPlugin.editor = "vim"
+
+-- or the whole namespace at once
+nrxvt.opt.plugins.myPlugin = { editor = "vim" }
+```
+
+A plugin reads its namespace while it is loaded, passing its defaults:
+
+```lua
+local cfg = nrxvt.api.plugin_opt { editor = "vi" }
+```
+
+The result is a copy of the defaults with the assigned values. An assigned
+option that is missing from the defaults, or whose Lua type differs from the
+default's, raises an error in the plugin, which is then reported and skipped
+like any other failing plugin. A namespace with assigned options that no
+plugin reads, e.g. a misspelled or removed plugin, is reported on stderr at
+startup, but the terminal starts anyway.
 
 ## Writing plugins
 
@@ -431,6 +460,7 @@ and styling plugins do not overwrite them.
 |---|---|
 | `nrxvt.api.on_*(fn)` | appends `fn (t, ...)` to the corresponding hook listed above, e.g. `nrxvt.api.on_start (fn)`; registration is limited to startup |
 | `nrxvt.api.bind (key, fn)` | calls `fn (t)` when `key` is pressed, using the keysym resource syntax (e.g. `"M-s"`, `"C-S-Up"`). The key is consumed unless `fn` returns `false`. As with keysym resources, extra modifiers are ignored. |
+| `nrxvt.api.plugin_opt (defaults)` | returns the loading plugin's options from `nrxvt.opt.plugins`, merged into a copy of `defaults`, see [Plugin options](#plugin-options); only allowed while a plugin file is loaded |
 | `nrxvt.api.style {fg=, bg=, bold=, italic=, underline=, reverse=, blink=}` | returns `and_mask, or_mask`. Colors are indices (0-15 for the basic colors) or `"default"`. Attributes set to `true` are added, set to `false` are removed, and omitted ones are left alone. |
 | `nrxvt.api.timer (after, fn [, repeat])` | calls `fn ()` after `after` seconds, then every `repeat` seconds. Returns a timer with `:start ([after [, repeat]])` and `:stop ()`. Active timers don't need to be referenced, and they never keep urxvt running. |
 | `nrxvt.api.spawn (argv)` | starts a detached program. `argv` is an argument table, or a string run with `/bin/sh -c`. |

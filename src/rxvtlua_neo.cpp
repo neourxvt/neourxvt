@@ -58,6 +58,14 @@ static rxvt_term *cur_term;
 static int config_options_ref;
 static bool config_loading;
 
+// Plugin options are assigned as nrxvt.opt.plugins.<namespace>.<key> in
+// init.lua, before the plugins exist; each plugin claims its namespace,
+// derived from its file name, with nrxvt.api.plugin_opt.
+static int plugin_options_ref;  // namespace -> table of assigned values
+static int plugin_claimed_ref;  // namespace -> true once a plugin read it
+static int plugin_proxy_ref;    // the validating nrxvt.opt.plugins proxy
+static char loading_plugin[256]; // namespace of the plugin being loaded
+
 // key bindings registered with nrxvt.api.bind
 struct lua_binding
 {
@@ -2259,8 +2267,11 @@ u_regex_escape (lua_State *L)
   return 1;
 }
 
+static int u_plugin_opt (lua_State *L);
+
 static const luaL_Reg api_functions[] = {
   { "bind",        u_bind        },
+  { "plugin_opt",  u_plugin_opt  },
   { "regex",       u_regex       },
   { "regex_escape", u_regex_escape },
   { "style",       u_style       },
@@ -2274,11 +2285,57 @@ static const luaL_Reg api_functions[] = {
 /////////////////////////////////////////////////////////////////////////////
 // plugin loading
 
+// opt.plugins.<namespace>: namespaces are created on first access during
+// startup, so opt.plugins.fooBar.key = value needs no declaration.
+static int
+plugin_options_index (lua_State *L)
+{
+  luaL_checktype (L, 2, LUA_TSTRING);
+  lua_pushvalue (L, 2);
+  lua_rawget (L, lua_upvalueindex (1));
+
+  if (lua_isnil (L, -1) && config_loading)
+    {
+      lua_pop (L, 1);
+      lua_newtable (L);
+      lua_pushvalue (L, 2);
+      lua_pushvalue (L, -2);
+      lua_rawset (L, lua_upvalueindex (1));
+    }
+
+  return 1;
+}
+
+// opt.plugins.<namespace> = { key = value, ... } replaces a namespace.
+static int
+plugin_options_newindex (lua_State *L)
+{
+  if (!config_loading)
+    return luaL_error (L, "configuration can only be changed during startup");
+
+  luaL_checktype (L, 2, LUA_TSTRING);
+  const char *name = lua_tostring (L, 2);
+  if (!lua_isnil (L, 3) && !lua_istable (L, 3))
+    return luaL_error (L, "opt.plugins.%s must be a table", name);
+
+  lua_pushvalue (L, 2);
+  lua_pushvalue (L, 3);
+  lua_rawset (L, lua_upvalueindex (1));
+  return 0;
+}
+
 // Typed option proxies retain Lua values without shadowing __newindex.
 static int
 config_index (lua_State *L)
 {
   const char *name = luaL_checkstring (L, 2);
+
+  if (!strcmp (name, "plugins"))
+    {
+      lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_proxy_ref);
+      return 1;
+    }
+
   int option, type;
   if (rxvt_term::config_resource (name, option, type) < 0)
     return luaL_error (L, "unknown or unavailable option '%s'", name);
@@ -2296,6 +2353,8 @@ config_newindex (lua_State *L)
 
   size_t len;
   const char *name = luaL_checklstring (L, 2, &len);
+  if (!strcmp (name, "plugins"))
+    return luaL_error (L, "assign plugin options as opt.plugins.<plugin>.<option>");
   if (!len || len > 400 || memchr (name, 0, len))
     return luaL_error (L, "invalid resource name");
   for (size_t i = 0; i < len; i++)
@@ -2348,6 +2407,132 @@ register_config (lua_State *L)
   lua_setfield (L, -2, "__metatable");
   lua_setmetatable (L, -2);
   lua_setfield (L, -2, "opt");
+
+  // nrxvt.opt.plugins, an empty proxy so every assignment is checked
+  lua_newtable (L);
+  plugin_options_ref = luaL_ref (L, LUA_REGISTRYINDEX);
+  lua_newtable (L);
+  plugin_claimed_ref = luaL_ref (L, LUA_REGISTRYINDEX);
+  lua_newtable (L);
+  lua_newtable (L);
+  lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_options_ref);
+  lua_pushcclosure (L, plugin_options_index, 1);
+  lua_setfield (L, -2, "__index");
+  lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_options_ref);
+  lua_pushcclosure (L, plugin_options_newindex, 1);
+  lua_setfield (L, -2, "__newindex");
+  lua_pushliteral (L, "configuration");
+  lua_setfield (L, -2, "__metatable");
+  lua_setmetatable (L, -2);
+  plugin_proxy_ref = luaL_ref (L, LUA_REGISTRYINDEX);
+}
+
+// nrxvt.api.plugin_opt (defaults) -> options
+// Returns a copy of defaults with the values assigned to the loading
+// plugin's opt.plugins namespace. Assigned keys must exist in defaults and
+// have the same Lua type, so typos and wrong types are reported.
+static int
+u_plugin_opt (lua_State *L)
+{
+  luaL_checktype (L, 1, LUA_TTABLE);
+
+  if (!config_loading || !*loading_plugin)
+    return luaL_error (L, "plugin options can only be read while loading a plugin");
+
+  lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_claimed_ref);
+  lua_pushboolean (L, 1);
+  lua_setfield (L, -2, loading_plugin);
+  lua_pop (L, 1);
+
+  // start with a shallow copy of the defaults
+  lua_newtable (L);
+  int result = lua_gettop (L);
+  lua_pushnil (L);
+  while (lua_next (L, 1))
+    {
+      lua_pushvalue (L, -2);
+      lua_insert (L, -2);
+      lua_rawset (L, result);
+    }
+
+  lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_options_ref);
+  lua_getfield (L, -1, loading_plugin);
+  int assigned = lua_gettop (L);
+
+  if (lua_istable (L, assigned))
+    {
+      lua_pushnil (L);
+      while (lua_next (L, assigned))
+        {
+          if (lua_type (L, -2) != LUA_TSTRING)
+            return luaL_error (L, "opt.plugins.%s: option names must be strings", loading_plugin);
+
+          const char *key = lua_tostring (L, -2);
+          lua_pushvalue (L, -2);
+          lua_rawget (L, 1);
+          int expected = lua_type (L, -1);
+          lua_pop (L, 1);
+
+          if (expected == LUA_TNIL)
+            return luaL_error (L, "unknown option opt.plugins.%s.%s", loading_plugin, key);
+          if (lua_type (L, -1) != expected)
+            return luaL_error (L, "opt.plugins.%s.%s must be a %s, not a %s", loading_plugin, key,
+                               lua_typename (L, expected), luaL_typename (L, -1));
+
+          lua_pushvalue (L, -2);
+          lua_insert (L, -2);
+          lua_rawset (L, result);
+        }
+    }
+
+  lua_settop (L, result);
+  return 1;
+}
+
+// The opt.plugins namespace of a plugin file: the name without ".lua", with
+// dashes removed and the letters after them in upper case, so
+// "buffer-pipe.lua" becomes "bufferPipe".
+static void
+plugin_namespace (const char *file, char *buf, size_t size)
+{
+  size_t len = strlen (file) - 4, n = 0;
+  bool upper = false;
+
+  for (size_t i = 0; i < len && n + 1 < size; i++)
+    if (file[i] == '-')
+      upper = n > 0;
+    else
+      {
+        buf[n++] = upper ? toupper ((unsigned char)file[i]) : file[i];
+        upper = false;
+      }
+
+  buf[n] = 0;
+}
+
+// Reports assigned plugin namespaces that no plugin claimed, e.g. typos or
+// options of a removed plugin. Only a warning, the terminal still works.
+static void
+check_plugin_options (lua_State *L)
+{
+  lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_options_ref);
+  lua_rawgeti (L, LUA_REGISTRYINDEX, plugin_claimed_ref);
+  lua_pushnil (L);
+  while (lua_next (L, -3))
+    {
+      // namespaces that were only read without assigning anything are fine
+      lua_pushnil (L);
+      bool empty = !lua_next (L, -2);
+      if (!empty)
+        lua_pop (L, 2);
+
+      lua_pushvalue (L, -2);
+      lua_rawget (L, -4);
+      if (!empty && lua_isnil (L, -1))
+        rxvt_warn ("lua: opt.plugins.%s is set, but no plugin reads it.\n", lua_tostring (L, -3));
+      lua_pop (L, 2);
+    }
+  lua_pop (L, 2);
 }
 
 // Apply defaults before Xresources are extracted. Existing resource slots
@@ -2629,9 +2814,12 @@ create_state (rxvt_term *term, const char *config, const char *dir, const char *
       char path[PATH_MAX];
       snprintf (path, sizeof (path), "%s/%s", dir, *name);
 
+      plugin_namespace (*name, loading_plugin, sizeof (loading_plugin));
       load_hooks (L, path, *name);
     }
 
+  *loading_plugin = 0;
+  check_plugin_options (L);
   config_loading = false;
   cur_term = 0;
 
