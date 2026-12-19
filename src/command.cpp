@@ -1803,8 +1803,10 @@ rxvt_term::x_cb (XEvent &ev)
                                       ev.xbutton.state & Button3Mask ? 2 : 0);
 
 #ifdef SELECTION_SCROLLING
-                    if (ev.xbutton.y < int_bwidth
-                        || Pixel2Row (ev.xbutton.y) > (nrow-1))
+                    // selections pinned to a mapped row cannot leave it
+                    if (!row_map.pinned
+                        && (ev.xbutton.y < int_bwidth
+                            || Pixel2Row (ev.xbutton.y) > (nrow-1)))
                       {
                         page_dirn scroll_selection_dir;
                         int dist;

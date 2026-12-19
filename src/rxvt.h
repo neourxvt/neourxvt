@@ -1580,6 +1580,19 @@ struct rxvt_term : zero_initialized, rxvt_vars, rxvt_screen
   void selection_extend (int x, int y, int flag) noexcept;
   void selection_rotate (int x, int y) noexcept;
 
+  // row_map_neo.cpp: a window row that shows another row, set with
+  // nrxvt.api.map_row, and whether the selection was started in it
+  struct
+  {
+    bool active, pinned;
+    int win, row;
+  } row_map;
+  bool row_mapped (int win_row) const noexcept;
+  int view_row (int win_row) const noexcept;
+  int selection_mark_row (int win_row) noexcept;
+  int selection_row (int win_row) const noexcept;
+  void selection_confine (int row) noexcept;
+
   // xdefaults.cpp
   void rxvt_usage (int type);
   const char **get_options (int argc, const char *const *argv);

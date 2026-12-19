@@ -193,7 +193,7 @@ Build styles once at load time, not in hooks.
 The hooks are the ones of the perl interface (see `urxvtperl(3)`). Their
 arguments are listed after `t`. X events (`ev`) are tables with `type`,
 `window` and `send_event`. Key, button and motion events also have `x`, `y`,
-`x_root`, `y_root`, `row` (absolute, like `nrxvt.api.line`), `col`, `state`, `time`,
+`x_root`, `y_root`, `row` (absolute, like `nrxvt.api.line`, see also `nrxvt.api.map_row`), `col`, `state`, `time`,
 `shift`, `ctrl` and `meta`, plus `keycode` or `button`.
 
 | hook | arguments | notes |
@@ -234,6 +234,7 @@ arguments are listed after `t`. X events (`ev`) are tables with `type`,
 | `nrxvt.api.top_row (t)` | row of the oldest scrollback line |
 | `nrxvt.api.view_start (t [, row])` | first row in the window, scrolls there first if `row` is given |
 | `nrxvt.api.current_screen (t)` | 0 for the primary screen, 1 for the alternate screen; reads urxvt's existing state directly, without polling or system calls |
+| `nrxvt.api.map_row (t, window_row [, row])` | makes `window_row` (0 is the top of the window) stand for `row` in mouse events (`ev.row`) and mouse selections, for an overlay that shows `row` there. A selection started in it stays in `row`, also with double and triple clicks, and selections started elsewhere stop at its edge. Without `row`, removes the mapping of `window_row`. There is one mapping per terminal, a new one replaces it. As urxvt only highlights selections in rows in view, the overlay draws the highlight itself (see `nrxvt.api.selection_beg`) |
 | `nrxvt.api.foreground_pid (t)` | ID of the terminal's foreground process group, i.e. the PID of its leader, or `nil` before the program starts; one system call per use, see [Finding the foreground program](#finding-the-foreground-program) |
 | `nrxvt.api.prompt_marker (t, row [, marked])` | whether a row has a prompt marker; pass a boolean to set or clear it |
 | `nrxvt.api.prompt_markers (t)` | table of marked row numbers, oldest first, including visible rows |

@@ -3059,7 +3059,7 @@ rxvt_term::selection_start_colrow (int col, int row) noexcept
 {
   want_refresh = 1;
 
-  selection.mark.row = row + view_start;
+  selection.mark.row = selection_mark_row (row);
   selection.mark.col = col;
 
   selection.mark.row = clamp (selection.mark.row, top_row, nrow - 1);
@@ -3189,7 +3189,7 @@ rxvt_term::selection_extend (int x, int y, int flag) noexcept
   */
   if (((selection.clicks % 3) == 1) && !flag
       && (col == selection.mark.col
-          && (row == selection.mark.row - view_start)))
+          && (selection_row (row) == selection.mark.row)))
     {
       /* select nothing */
       selection.beg.row = selection.end.row = 0;
@@ -3252,7 +3252,7 @@ rxvt_term::selection_extend_colrow (int32_t col, int32_t row, int button3, int b
     }
 
   pos.col = col;
-  pos.row = view_start + row;
+  pos.row = selection_row (row);
 
   /*
    * This is mainly xterm style selection with a couple of differences, mainly
@@ -3408,6 +3408,7 @@ rxvt_term::selection_extend_colrow (int32_t col, int32_t row, int button3, int b
     ::swap (selection.beg.col, selection.end.col);
 #endif
 
+  selection_confine (pos.row);
   selection_changed ();
 }
 

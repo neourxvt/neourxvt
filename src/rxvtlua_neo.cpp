@@ -231,8 +231,9 @@ push_xevent (lua_State *L, rxvt_term *term, XEvent *xe)
           setint ("y", xe->xmotion.y);
           setint ("x_root", xe->xmotion.x_root);
           setint ("y_root", xe->xmotion.y_root);
-          // absolute row (negative rows are in the scrollback), like nrxvt.api.line
-          setint ("row", xe->xmotion.y / term->fheight + term->view_start);
+          // absolute row (negative rows are in the scrollback), like nrxvt.api.line,
+          // the row shown there for rows mapped with nrxvt.api.map_row
+          setint ("row", term->view_row (xe->xmotion.y / term->fheight));
           setint ("col", xe->xmotion.x / term->fwidth);
           setnum ("state", state);
           setbool ("shift", state & ShiftMask);
@@ -787,6 +788,34 @@ t_rends (lua_State *L)
     }
 
   return 1;
+}
+
+// nrxvt.api.map_row (t, window_row [, row]) - makes window_row (0 is the top
+// of the window) stand for row in mouse events and selections, for an
+// overlay that shows row there. A selection started in it stays in row,
+// other selections stop at its edge. Without row, removes the mapping of
+// window_row. There is one mapping per terminal, a new one replaces it.
+static int
+t_map_row (lua_State *L)
+{
+  rxvt_term *term = check_term (L);
+  int win = luaL_checkinteger (L, 2);
+
+  if (lua_isnoneornil (L, 3))
+    {
+      if (term->row_map.win == win)
+        term->row_map.active = false;
+      return 0;
+    }
+
+  int row = luaL_checkinteger (L, 3);
+  luaL_argcheck (L, IN_RANGE_EXC (win, 0, term->nrow), 2, "window row out of range");
+  luaL_argcheck (L, IN_RANGE_EXC (row, term->top_row, term->nrow), 3, "row out of range");
+
+  term->row_map.active = true;
+  term->row_map.win = win;
+  term->row_map.row = row;
+  return 0;
 }
 
 // nrxvt.api.rend (t, row, c0, c1, and_mask, or_mask)
@@ -1427,6 +1456,8 @@ selection_point (lua_State *L, int which)
       clamp_it (rc.col, 0, term->ncol);
       clamp_it (rc.row, term->top_row, term->nrow - 1);
 
+      // a selection set from lua is not limited to a mapped row
+      term->row_map.pinned = false;
       term->selection.screen = term->current_screen;
       term->selection_changed ();
       term->refresh_check ();
@@ -1646,6 +1677,7 @@ static const luaL_Reg terminal_functions[] = {
   { "line_bounds",   t_line_bounds   },
   { "cells",         t_cells         },
   { "rends",         t_rends         },
+  { "map_row",       t_map_row       },
   { "rend",          t_rend          },
   { "highlight",     t_highlight     },
   { "xor_span",      t_xor_span      },
