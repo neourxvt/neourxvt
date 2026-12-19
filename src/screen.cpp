@@ -2661,7 +2661,8 @@ rxvt_term::scr_xor_rect (int beg_row, int beg_col, int end_row, int end_col, ren
   int view_end = view_start + nrow;
   int row, col;
 
-  for (row = max (beg_row, view_start); row <= min (end_row, view_end); row++)
+  // view_end is exclusive, rows outside of the view are not drawn
+  for (row = max (beg_row, view_start); row <= min (end_row, view_end - 1); row++)
     {
       text_t *stp = ROW(row).t;
       rend_t *srp = ROW(row).r;
@@ -2698,7 +2699,8 @@ rxvt_term::scr_xor_span (int beg_row, int beg_col, int end_row, int end_col, ren
     for (rend_t *srp = ROW(row).r; col < ncol; col++)
       srp[col] ^= rstyle;
 
-  if (row == end_row)
+  // the end row only if it is in view, also when the span starts below it
+  if (row == end_row && row < view_end)
     for (rend_t *srp = ROW(row).r; col < end_col; col++)
       srp[col] ^= rstyle;
 }
