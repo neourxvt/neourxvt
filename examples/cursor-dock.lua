@@ -4,10 +4,11 @@
 -- With scrollTtyTyping disabled, typing no longer jumps back to the bottom
 -- of the scrollback. This plugin shows the cursor's row in a box at the
 -- bottom of the window, set apart by a background pattern, so you can see
--- what you type while you read and scroll through the history. Typing while
--- scrolled up enables the box until the view returns to the bottom;
--- meanwhile it is shown whenever the cursor's row is out of view, and
--- hidden while it is in view, e.g. after scrolling back down to it.
+-- what you type while you read and scroll through the history. The row
+-- keeps its colors and attributes. Typing while scrolled up enables the
+-- box until the view returns to the bottom; meanwhile it is shown whenever
+-- the cursor's row is out of view, and hidden while it is in view, e.g.
+-- after scrolling back down to it.
 --
 -- The box shows only the cursor's row, also when the input spans several
 -- rows, as the terminal cannot tell which rows a program's input consists
@@ -20,6 +21,7 @@
 local api = nrxvt.api
 
 local min, max = math.min, math.max
+local band, bor, bxor = bit.band, bit.bor, bit.bxor
 
 -- Options, set e.g. with nrxvt.opt.plugins.cursorDock.pattern = "hatch":
 --   pattern  the background pattern of the box: "gradient", "hatch" or
@@ -33,22 +35,22 @@ if cfg.pattern ~= "none" then
   decoration = { pattern = cfg.pattern, color = cfg.color >= 0 and cfg.color or nil }
 end
 
--- the terminal's own colors without attributes, instead of the default
--- black on yellow of overlays, and the pattern
-local function plain (decoration)
-  return { api.style {
-    fg = "default", bg = "default", bold = false, italic = false,
-    underline = false, reverse = false, blink = false,
-    decoration = decoration,
-  } }
+-- The cells keep their own renditions, with the pattern on top. Reversed
+-- cells are left without it, as it would start from their foreground
+-- color; that includes the selection and the fake cursor.
+local DECORATED = { api.style { decoration = decoration } }
+local UNDECORATED = { api.style { decoration = false } }
+-- the fake cursor is drawn like urxvt's own block cursor without
+-- cursorColor: reversed, in the terminal's default colors
+local CURSOR = { api.style { fg = "default", bg = "default", decoration = false } }
+-- the same bits urxvt draws selections with, so highlightColor applies
+local RS_SEL = api.RS_Sel + api.RS_RVid
+local RS_RVid = api.RS_RVid
+
+-- (rend & and_mask) | or_mask for a pair of masks from api.style
+local function apply (rend, masks)
+  return bor (band (rend, masks[1]), masks[2])
 end
-local PLAIN = plain (decoration)
--- the same bits urxvt draws selections with, so highlightColor applies;
--- these cells are reversed and left without the pattern, which would
--- start from their foreground color
-local UNDECORATED = plain (false)
-local SELECTED = { UNDECORATED[1], UNDECORATED[2] + api.RS_Sel + api.RS_RVid }
-local CURSOR = { UNDECORATED[1], UNDECORATED[2] + api.RS_RVid }
 
 local function hide (d)
   d.drag = nil
@@ -74,7 +76,7 @@ local function render (t, d)
   -- overlays have a fixed size, recreate it when the terminal width changes
   if not d.ov or d.ncol ~= ncol then
     if d.ov then d.ov:close () end
-    d.ov = api.new_overlay (t, 0, -1, ncol, 1, false, unpack (PLAIN))
+    d.ov = api.new_overlay (t, 0, -1, ncol, 1, false)
     d.ncol, d.sig, d.shown = ncol, nil, false
   end
 
@@ -82,33 +84,55 @@ local function render (t, d)
   local er, ec = api.selection_end (t)
 
   -- the row's cells, padded to the full width so they also overwrite the
-  -- previous contents
+  -- previous contents, and their renditions, which cover the full width
   local cells = api.cells (t, row)
   for c = #cells + 1, ncol do cells[c] = " " end
-  local text = table.concat (cells)
+  local rends = api.rends (t, row)
 
   d.row = row
 
   -- this runs on every redraw, only rewrite the overlay if anything changed
-  local sig = table.concat ({ row, ccol, br, bc, er, ec, text }, "\0")
+  local sig = table.concat ({ row, ccol, br, bc, er, ec,
+                              table.concat (cells), table.concat (rends, ",") }, "\0")
   if sig ~= d.sig then
     d.sig = sig
-    d.ov:set (0, 0, text, unpack (PLAIN))
 
-    -- the selected columns [c0, c1) of the row, beg/end are 0 when there is
+    -- the selected columns [s0, s1) of the row, beg/end are 0 when there is
     -- no selection, which selects nothing
+    local s0, s1 = 0, 0
     if row >= br and row <= er then
-      local c0 = row == br and bc or 0
-      local c1 = row == er and min (ec, ncol) or ncol
-      if c0 < c1 then
-        -- start at the first column of a wide character
-        if cells[c0 + 1] == "" and c0 > 0 then c0 = c0 - 1 end
-        d.ov:set (c0, 0, table.concat (cells, "", c0 + 1, c1), unpack (SELECTED))
-      end
+      s0 = row == br and bc or 0
+      s1 = row == er and min (ec, ncol) or ncol
     end
 
-    local col = (cells[ccol + 1] == "" and ccol > 0) and ccol - 1 or ccol
-    d.ov:set (col, 0, cells[col + 1], unpack (CURSOR))
+    -- the rendition each cell is shown with, wide characters take the one
+    -- of their first column, so a selection or the cursor covers them as a
+    -- whole
+    local shown = {}
+    for c = 1, ncol do
+      local col = (cells[c] == "" and c > 1) and c - 1 or c
+      local r = rends[col]
+      if col - 1 == ccol or (cells[ccol + 1] == "" and col == ccol) then
+        r = bxor (apply (r, CURSOR), RS_RVid)
+      elseif col - 1 >= s0 and col - 1 < s1 then
+        r = bxor (apply (r, UNDECORATED), RS_SEL)
+      elseif band (r, RS_RVid) ~= 0 then
+        r = apply (r, UNDECORATED)
+      else
+        r = apply (r, DECORATED)
+      end
+      shown[c] = r
+    end
+
+    -- write runs of cells with the same rendition, the and_mask 0 replaces
+    -- the overlay's default rendition completely
+    local c0 = 1
+    for c = 2, ncol + 1 do
+      if c > ncol or shown[c] ~= shown[c0] then
+        d.ov:set (c0 - 1, 0, table.concat (cells, "", c0, c - 1), 0, shown[c0])
+        c0 = c
+      end
+    end
   end
 
   if not d.shown then
