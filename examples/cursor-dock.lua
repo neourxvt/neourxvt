@@ -14,12 +14,12 @@
 -- of. The box is always a single row, so the scrollback above it does not
 -- shift while typing.
 --
--- Left-dragging in the box selects the text shown in it. Other selection
--- gestures (double/triple clicks, extending, rectangles) are not supported
--- in the box, and selections started above it are not stopped at its edge.
+-- Mouse events and selections in the box refer to the docked row (see
+-- nrxvt.api.map_row): selections started in it stay in that row, also with
+-- double/triple clicks, and selections started above it stop at its edge.
 local api = nrxvt.api
 
-local min, max = math.min, math.max
+local min = math.min
 local band, bor, bxor = bit.band, bit.bor, bit.bxor
 
 -- Options, set e.g. with nrxvt.opt.plugins.cursorDock.pattern = "hatch":
@@ -51,8 +51,16 @@ local function apply (rend, masks)
   return bor (band (rend, masks[1]), masks[2])
 end
 
-local function hide (d)
-  d.drag = nil
+-- ends the mapping of the window row the dock covers to the docked row
+local function unmap (t, d)
+  if d.win then
+    api.map_row (t, d.win)
+    d.win = nil
+  end
+end
+
+local function hide (t, d)
+  unmap (t, d)
   if d.shown then
     d.ov:hide ()
     d.shown = false
@@ -68,7 +76,7 @@ local function render (t, d)
   -- the row itself is in view, the dock would only cover it
   local view = api.view_start (t)
   if row >= view and row <= view + nrow - 1 then
-    hide (d)
+    hide (t, d)
     return
   end
 
@@ -88,7 +96,9 @@ local function render (t, d)
   for c = #cells + 1, ncol do cells[c] = " " end
   local rends = api.rends (t, row)
 
-  d.row = row
+  -- mouse events and selections in the dock refer to the docked row
+  d.win = nrow - 1
+  api.map_row (t, d.win, row)
 
   -- this runs on every redraw, only rewrite the overlay if anything changed
   local sig = table.concat ({ row, ccol, br, bc, er, ec,
@@ -181,7 +191,7 @@ api.on_refresh_begin (function (t)
   if d.active then
     render (t, d)
   else
-    hide (d)
+    hide (t, d)
   end
 end)
 
@@ -196,6 +206,9 @@ api.on_view_change (function (t, view)
   d.undo = { delta = view - d.view, active = d.active, pending = d.pending }
   d.view = view
   d.active, d.pending = false, false
+  -- the dock is hidden on the next redraw, the row under it shows again
+  -- right away, e.g. while auto-scrolling a selection
+  unmap (t, d)
 end)
 
 api.on_scroll_back (function (t, lines)
@@ -209,63 +222,4 @@ api.on_scroll_back (function (t, lines)
   if undo.delta < 0 and undo.delta >= -lines then
     d.active, d.pending = undo.active, undo.pending
   end
-end)
-
--- mouse handling: left-drag selections of the docked row
-
--- the point in the docked row under a pointer event, pointers outside the
--- dock are clamped to its row
-local function event_point (t, d, ev)
-  return d.row, max (0, min (d.ncol - 1, ev.col))
-end
-
--- whether a pointer event is in the dock, the last row of the window
-local function in_dock (t, d, ev)
-  return d and d.shown and ev.row - api.view_start (t) >= api.nrow (t) - 1
-end
-
-api.on_button_press (function (t, ev)
-  local d = t.cursor_dock
-  if not in_dock (t, d, ev) then return end
-
-  if ev.button == 1 then
-    local row, col = event_point (t, d, ev)
-    d.drag = { row = row, col = col, moved = false }
-    return true
-  end
-
-  -- extending would select the hidden rows below the dock, the wheel and
-  -- pasting pass through
-  return ev.button == 3
-end)
-
-api.on_motion_notify (function (t, ev)
-  local d = t.cursor_dock
-  local drag = d and d.drag
-  if not drag then return end
-
-  local row, col = event_point (t, d, ev)
-
-  -- the end is exclusive and includes the character under the pointer
-  local r0, c0, r1, c1 = drag.row, drag.col, row, col
-  if r1 < r0 or (r1 == r0 and c1 < c0) then
-    r0, c0, r1, c1 = r1, c1, r0, c0
-  end
-  api.selection_mark (t, drag.row, drag.col)
-  api.selection_beg (t, r0, c0)
-  api.selection_end (t, r1, c1 + 1)
-  drag.moved = true
-  return true
-end)
-
-api.on_button_release (function (t, ev)
-  local d = t.cursor_dock
-  if d and d.drag then
-    -- a plain click selects nothing and keeps the previous selection text
-    if d.drag.moved then api.selection_make (t, false, ev.time) end
-    d.drag = nil
-    return true
-  end
-
-  return in_dock (t, d, ev) and ev.button == 3
 end)

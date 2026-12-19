@@ -76,7 +76,8 @@ Example plugins are installed to `share/nrxvt/lua` (see `src/lua/`):
 - `cursor-dock.lua` shows the cursor's row with its colors at the bottom of
   the window while typing in the scrollback with `scrollTtyTyping` disabled,
   until the view is scrolled again and as long as the row itself is out of
-  view, set apart by a background pattern (options `pattern` and `color`)
+  view, set apart by a background pattern (options `pattern` and `color`);
+  selections in it work like elsewhere, but stay in the docked row
 - `keyboard-select.lua` selects and copies text with vi-like keys (`M-Escape`),
   a port of the keyboard-select perl extension
 - `links.lua` underlines URLs, opens them with Ctrl + click and lets you
@@ -233,8 +234,8 @@ arguments are listed after `t`. X events (`ev`) are tables with `type`,
 | `nrxvt.api.nrow (t)`, `nrxvt.api.ncol (t)` | screen size in characters |
 | `nrxvt.api.top_row (t)` | row of the oldest scrollback line |
 | `nrxvt.api.view_start (t [, row])` | first row in the window, scrolls there first if `row` is given |
-| `nrxvt.api.current_screen (t)` | 0 for the primary screen, 1 for the alternate screen; reads urxvt's existing state directly, without polling or system calls |
 | `nrxvt.api.map_row (t, window_row [, row])` | makes `window_row` (0 is the top of the window) stand for `row` in mouse events (`ev.row`) and mouse selections, for an overlay that shows `row` there. A selection started in it stays in `row`, also with double and triple clicks, and selections started elsewhere stop at its edge. Without `row`, removes the mapping of `window_row`. There is one mapping per terminal, a new one replaces it. As urxvt only highlights selections in rows in view, the overlay draws the highlight itself (see `nrxvt.api.selection_beg`) |
+| `nrxvt.api.current_screen (t)` | 0 for the primary screen, 1 for the alternate screen; reads urxvt's existing state directly, without polling or system calls |
 | `nrxvt.api.foreground_pid (t)` | ID of the terminal's foreground process group, i.e. the PID of its leader, or `nil` before the program starts; one system call per use, see [Finding the foreground program](#finding-the-foreground-program) |
 | `nrxvt.api.prompt_marker (t, row [, marked])` | whether a row has a prompt marker; pass a boolean to set or clear it |
 | `nrxvt.api.prompt_markers (t)` | table of marked row numbers, oldest first, including visible rows |
