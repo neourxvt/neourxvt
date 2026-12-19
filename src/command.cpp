@@ -409,11 +409,24 @@ rxvt_wcsdup (const wchar_t *str, int len)
   return r;
 }
 
-// Classify keys that enter text, as opposed to navigation, submission,
-// function or escape keys, so typing can leave the scrollback in view.
+// Classify keys that enter or edit text, as opposed to history
+// navigation, submission, function or escape keys, so typing can leave
+// the scrollback in view.
 static bool
-is_typing_keysym (KeySym keysym)
+is_typing_keysym (KeySym keysym, bool ctrl)
 {
+  // Interrupting, ending the input, clearing the screen and suspending
+  // are about the program's output rather than the line being typed.
+  if (ctrl)
+    switch (keysym)
+      {
+        case XK_c: case XK_C:
+        case XK_d: case XK_D:
+        case XK_l: case XK_L:
+        case XK_z: case XK_Z:
+          return false;
+      }
+
   switch (keysym)
     {
       // Input methods deliver composed text without a keysym.
@@ -425,6 +438,18 @@ is_typing_keysym (KeySym keysym)
       case XK_ISO_Left_Tab:
       case XK_BackSpace:
       case XK_KP_Equal:
+      // Moving within and deleting from the line edit it, unlike Up/Down,
+      // which recall other lines.
+      case XK_Left:
+      case XK_KP_Left:
+      case XK_Right:
+      case XK_KP_Right:
+      case XK_Home:
+      case XK_KP_Home:
+      case XK_End:
+      case XK_KP_End:
+      case XK_Delete:
+      case XK_KP_Delete:
         return true;
     }
 
@@ -734,7 +759,7 @@ rxvt_term::key_press (XKeyEvent &ev)
   if (HOOK_INVOKE ((this, HOOK_KEY_PRESS, DT_XEVENT, &ev, DT_INT, keysym, DT_STR_LEN, kbuf, len, DT_END)))
     return;
 
-  input_typing = is_typing_keysym (keysym);
+  input_typing = is_typing_keysym (keysym, ctrl);
 
   if (keysym != NoSymbol)
     {
